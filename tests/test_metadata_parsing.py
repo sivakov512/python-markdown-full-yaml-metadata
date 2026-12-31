@@ -2,6 +2,7 @@ import typing
 
 import markdown
 import pytest
+import yaml
 
 
 @pytest.mark.parametrize(
@@ -191,3 +192,41 @@ def test_meta_is_acceccable_before_parsing() -> None:
     md = markdown.Markdown(extensions=["full_yaml_metadata"])
 
     assert md.Meta is None  # type: ignore
+
+
+def test_undelimited_metadata_is_opt_in() -> None:
+    md = markdown.Markdown(extensions=["full_yaml_metadata"])
+    assert md.convert("title: Legacy\n\nBody.") == "<p>title: Legacy</p>\n<p>Body.</p>"
+    assert getattr(md, "Meta") is None
+
+
+@pytest.mark.parametrize(
+    "source, expected_meta",
+    [
+        ("title: Legacy\nrank: 7\n\nBody.", {"title": "Legacy", "rank": "7"}),
+        ("---\ntitle: Explicit\n\nrank: 7\n---\n\nBody.", {"title": "Explicit", "rank": "7"}),
+    ],
+)
+def test_allow_undelimited(source: str, expected_meta: typing.Dict[str, str]) -> None:
+    md = markdown.Markdown(
+        extensions=["full_yaml_metadata"],
+        extension_configs={
+            "full_yaml_metadata": {"allow_undelimited": True, "yaml_loader": yaml.BaseLoader}
+        },
+    )
+    assert md.convert(source) == "<p>Body.</p>"
+    assert getattr(md, "Meta") == expected_meta
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["Plain text\n\nBody.", "- apple\n- pear\n\nBody.", "title: [broken\n\nBody.", "title: Alone"],
+)
+def test_keep_non_metadata(source: str) -> None:
+    md = markdown.Markdown(
+        extensions=["full_yaml_metadata"],
+        extension_configs={"full_yaml_metadata": {"allow_undelimited": True}},
+    )
+    md.convert("title: Legacy\n\nBody.")
+    assert md.convert(source) == markdown.markdown(source)
+    assert getattr(md, "Meta") is None

@@ -10,6 +10,10 @@ class FullYamlMetadataExtension(Extension):
 
     def __init__(self, **kwargs: typing.Any):
         self.config = {
+            "allow_undelimited": [
+                False,
+                "Allow a YAML mapping before the first blank line without delimiters.",
+            ],
             "yaml_loader": [
                 yaml.FullLoader,
                 "YAML loader to use. Default: yaml.FullLoader",
@@ -37,11 +41,34 @@ class FullYamlMetadataPreprocessor(Preprocessor):
         self.config = config
 
     def run(self, lines: typing.List[str]) -> typing.List[str]:
-        meta_lines, lines = self.split_by_meta_and_content(lines)
-
         loader = self.config.get("yaml_loader", yaml.FullLoader)
-        self.md.Meta = yaml.load("\n".join(meta_lines), Loader=loader)  # type: ignore
+        if self.config.get("allow_undelimited") and lines[0].rstrip(" ") != "---":
+            metadata, lines = self._parse_undelimited(lines, loader)
+        else:
+            meta_lines, lines = self.split_by_meta_and_content(lines)
+            metadata = yaml.load("\n".join(meta_lines), Loader=loader)
+        self.md.Meta = metadata  # type: ignore
         return lines
+
+    @staticmethod
+    def _parse_undelimited(
+        lines: typing.List[str], loader: typing.Any
+    ) -> typing.Tuple[typing.Any, typing.List[str]]:
+        if "" not in lines:
+            return None, lines
+        end = lines.index("")
+        body_start = end + 1
+        body = lines[body_start:]
+        # Python-Markdown appends blank lines even to a single paragraph.
+        if not any(body):
+            return None, lines
+        try:
+            metadata = yaml.load("\n".join(lines[:end]), Loader=loader)
+        except yaml.YAMLError:
+            return None, lines
+        if not isinstance(metadata, dict):
+            return None, lines
+        return metadata, body
 
     @staticmethod
     def split_by_meta_and_content(
