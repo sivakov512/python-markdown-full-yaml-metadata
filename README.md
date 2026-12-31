@@ -34,6 +34,25 @@ md.convert(text) == '<p>Lorem Ipsum is simply dummy text.</p>'
 md.Meta == {'title': 'What is Lorem Ipsum?', 'categories': ['Lorem Ipsum', 'Stupid content']}
 ```
 
+### Read metadata without delimiters
+
+For older documents, set `allow_undelimited` to `True` to treat the first
+paragraph as metadata when it is a YAML mapping followed by a blank line
+and a body. This option is off by default. Explicit delimiters still take
+precedence. Leave it off if ordinary opening paragraphs like `Note: read on`
+should stay in the document.
+
+```python
+import markdown
+
+md = markdown.Markdown(
+    extensions=["full_yaml_metadata"],
+    extension_configs={"full_yaml_metadata": {"allow_undelimited": True}},
+)
+assert md.convert("title: Legacy post\n\nSome text.") == "<p>Some text.</p>"
+assert md.Meta == {"title": "Legacy post"}
+```
+
 ### Specify a custom YAML loader
 
 By default the full YAML loader is used for parsing, which is insecure when
